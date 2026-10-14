@@ -1,0 +1,81 @@
+# Daily Tasks
+
+A Notion-style to-do app for Windows, backed by **Google Tasks** and **Google Calendar**.
+Everything syncs with Google, so changes also show up on your phone, in Gmail and in Google Calendar.
+
+> **🛠️ Vibecoded personal tool.** I vibecoded this project with an AI coding assistant (Claude Code) as a
+> personal tool for my own day-to-day planning. It does what I need, but it isn't a polished or supported
+> product: expect rough edges, Windows-only bits and no tests. Feel free to fork it and bend it to your own workflow.
+
+## Views
+
+- **☀️ Today** – your morning briefing: today's agenda, overdue tasks, what's due today and in the next 3 days. This is the page that pops up when you log in.
+- **📋 Board** – Kanban columns by date: *Overdue · Today · Tomorrow · Upcoming · No date · Done today*.
+  **Drag a card to another column to change its due date** (dropping on *Upcoming* sets it to one week out; *Done today* completes it).
+- **🗂️ Lists** – one column per Google Tasks list. **Drag to reorder** or **drag to another list to move it**. Subtasks are shown under their parent.
+- **📅 Calendar** (right side) – a day timeline of all your checked calendars.
+  - **Drag a task onto the timeline** to schedule it as a 30-minute event at that time.
+  - **Drag an event** to move it, drag its **bottom edge** to change its length.
+  - ‹ › to change day; the red line is now.
+
+Click any card to open its side panel: rename it, set the due date, move it to another list, write notes,
+or schedule it on the calendar for a specific time and duration. Changes save automatically.
+
+**Shortcuts:** `N` new task · `/` or `Ctrl+K` search · `1` `2` `3` switch views · `R` refresh · `Esc` close panel.
+
+## How it works
+
+`app.py` starts a tiny local server (bound to 127.0.0.1, every API call needs a random per-session key) and
+opens the UI in a chromeless Edge/Chrome app window. The server stops by itself once you close the window.
+Your Google sign-in never leaves your computer: it's stored in `%USERPROFILE%\.daily-tasks\`.
+
+## Setup
+
+Requires Windows, Python 3.10+ (built and tested on 3.14) and Microsoft Edge (or Chrome).
+
+### 1. Create your own Google OAuth client (one time, ~5 min)
+
+1. In [Google Cloud Console](https://console.cloud.google.com/), create a project.
+2. **APIs & Services → Library:** enable **Google Tasks API** and **Google Calendar API**.
+3. **Google Auth Platform → Branding / Audience:** choose **External**, fill in the app name and your email,
+   and add your own Gmail address as a **test user**.
+4. **Google Auth Platform → Clients → Create client:** type **Desktop app**. Download the JSON and save it as
+   `%USERPROFILE%\.daily-tasks\credentials.json`.
+
+> While the app is in Google's "Testing" mode, Google signs you out about every 7 days; the app then simply
+> opens the Google sign-in page again.
+
+### 2. Run it
+
+```bash
+python -m venv .venv
+.venv\Scripts\pip install -r requirements.txt
+.venv\Scripts\python app.py
+```
+
+The first run opens your browser to sign in to Google and approve access to Tasks and Calendar.
+
+### 3. Turn it into an app (optional)
+
+```bash
+.venv\Scripts\pip install pyinstaller pillow
+.venv\Scripts\python install.py
+```
+
+This builds `dist\DailyTasks\DailyTasks.exe` and adds **Daily Tasks** to your Desktop and Start Menu, plus a
+Startup shortcut that opens the Today page every time you log in. Options: `--no-login` (skip the login popup),
+`--uninstall` (remove the shortcuts). Re-run it after changing the code (close the app first).
+
+The login popup appears when you **log in** (boot or sign-out/sign-in), not when the laptop wakes from sleep.
+
+## Files
+
+| File | What it is |
+| --- | --- |
+| `app.py` | Launcher (`--startup` opens the Today page) |
+| `server.py` | Local server + JSON API |
+| `google_client.py` | Google Tasks + Calendar calls and sign-in |
+| `web/` | The UI: `index.html`, `styles.css`, `app.js` |
+| `install.py` | Builds the `.exe` and creates the shortcuts |
+| `run.bat` | Double-click to run from source |
+| `%USERPROFILE%\.daily-tasks\` | `credentials.json` + `token.json` — your secrets, never commit them |

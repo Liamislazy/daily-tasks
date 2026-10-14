@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Daily Tasks</title>
+  <link rel="icon" href="icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div id="app">
+    <main id="main">
+      <header class="page-head">
+        <div class="page-icon">✅</div>
+        <h1>Daily Tasks</h1>
+        <div class="page-sub" id="sub"></div>
+        <nav class="views">
+          <button class="tab" data-view="today">☀️ Today</button>
+          <button class="tab" data-view="board">📋 Board</button>
+          <button class="tab" data-view="lists">🗂️ Lists</button>
+          <div class="spacer"></div>
+          <input class="search" id="search" placeholder="🔍 Search" autocomplete="off">
+          <button class="icon-btn" id="refresh" title="Refresh (R)">↻</button>
+          <button class="icon-btn" id="toggle-cal" title="Show/hide calendar">📅</button>
+        </nav>
+      </header>
+      <section id="view"></section>
+    </main>
+
+    <aside id="cal">
+      <div class="cal-head">
+        <div class="day" id="cal-day"></div>
+        <button class="icon-btn" id="cal-prev" title="Previous day">‹</button>
+        <button class="icon-btn" id="cal-today">Today</button>
+        <button class="icon-btn" id="cal-next" title="Next day">›</button>
+      </div>
+      <div class="all-day" id="all-day"></div>
+      <div class="tl-scroll" id="tl-scroll">
+        <div class="timeline" id="timeline"></div>
+      </div>
+      <div class="cal-hint">Drag a task onto the timeline to schedule it</div>
+    </aside>
+  </div>
+
+  <aside id="peek" aria-hidden="true"></aside>
+  <div id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>

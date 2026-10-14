@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+# secrets - never commit these
+credentials.json
+token.json
+build/
+dist/
+*.spec
