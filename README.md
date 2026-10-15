@@ -62,7 +62,8 @@ The first run opens your browser to sign in to Google and approve access to Task
 .venv\Scripts\python install.py
 ```
 
-This builds `dist\DailyTasks\DailyTasks.exe` and adds **Daily Tasks** to your Desktop and Start Menu, plus a
+This builds the app into `Documents\Project\DailyTasks\DailyTasks.exe` (kept on the system drive, so it still
+starts at login even if the source code lives on an external drive) and adds **Daily Tasks** to your Desktop and Start Menu, plus a
 Startup shortcut that opens the Today page every time you log in. Options: `--no-login` (skip the login popup),
 `--uninstall` (remove the shortcuts). Re-run it after changing the code (close the app first).
 

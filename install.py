@@ -5,6 +5,9 @@
     .venv\\Scripts\\python install.py --uninstall  remove the shortcuts and the login entry
 
 Needs the build tools once:  .venv\\Scripts\\pip install pyinstaller pillow
+
+The built app goes to Documents\\Project\\DailyTasks on the system drive, so it still starts at login
+when the drive holding the source code isn't plugged in. Build scratch files go to %TEMP%.
 """
 
 from __future__ import annotations
@@ -13,10 +16,13 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parent
-EXE = APP_DIR / "dist" / "DailyTasks" / "DailyTasks.exe"
+INSTALL_DIR = Path(os.environ["USERPROFILE"]) / "Documents" / "Project"
+EXE = INSTALL_DIR / "DailyTasks" / "DailyTasks.exe"
+WORK_DIR = Path(tempfile.gettempdir()) / "DailyTasks-build"
 ICON = APP_DIR / "icon.ico"
 FAVICON = APP_DIR / "web" / "icon.png"
 
@@ -50,13 +56,16 @@ def make_icon() -> None:
 
 
 def build() -> None:
+    INSTALL_DIR.mkdir(parents=True, exist_ok=True)
     subprocess.run([
-        sys.executable, "-m", "PyInstaller", "app.py",
+        sys.executable, "-m", "PyInstaller", str(APP_DIR / "app.py"),
         "--name", "DailyTasks", "--noconsole", "--onedir", "--noconfirm", "--clean",
+        "--distpath", str(INSTALL_DIR), "--workpath", str(WORK_DIR), "--specpath", str(WORK_DIR),
         "--icon", str(ICON),
-        "--add-data", f"web{os.pathsep}web",
+        "--add-data", f"{APP_DIR / 'web'}{os.pathsep}web",
         "--collect-data", "googleapiclient",  # bundled API discovery documents
     ], cwd=APP_DIR, check=True)
+    shutil.rmtree(WORK_DIR, ignore_errors=True)
 
 
 def shortcut(path: Path, args: str = "") -> None:
