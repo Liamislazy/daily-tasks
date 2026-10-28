@@ -714,6 +714,7 @@ document.addEventListener('keydown', e => {
   if (typing || e.ctrlKey && e.key !== 'k' || e.altKey || e.metaKey) return;
   if (e.key === '/' || (e.ctrlKey && e.key === 'k')) { e.preventDefault(); $('#search').focus(); }
   else if (e.key === 'r') load(true);
+  else if (e.key === 'c') setCalOpen(!calOpen());
   else if (e.key === 'n') {
     e.preventDefault();
     S.adding = S.view === 'lists' && S.lists[0] ? 'list:' + S.lists[0].id : 'col:today';
@@ -739,11 +740,21 @@ $('#refresh').addEventListener('click', () => load(true));
 $('#cal-prev').addEventListener('click', () => setDay(addDays(S.day, -1)));
 $('#cal-next').addEventListener('click', () => setDay(addDays(S.day, 1)));
 $('#cal-today').addEventListener('click', () => { S.scrolledDay = null; setDay(today()); });
-$('#toggle-cal').addEventListener('click', () => {
-  const collapsed = $('#cal').classList.toggle('collapsed');
-  try { localStorage.setItem('calCollapsed', collapsed ? '1' : ''); } catch { /* storage unavailable */ }
-});
-try { if (localStorage.getItem('calCollapsed')) $('#cal').classList.add('collapsed'); } catch { /* ignore */ }
+/** Show or hide the calendar sidebar and remember the choice. */
+function setCalOpen(open) {
+  $('#cal').classList.toggle('collapsed', !open);
+  const btn = $('#toggle-cal');
+  btn.classList.toggle('on', open);
+  btn.title = open ? 'Hide calendar (C)' : 'Show calendar (C)';
+  try { localStorage.setItem('calCollapsed', open ? '' : '1'); } catch { /* storage unavailable */ }
+  if (open) { S.scrolledDay = null; renderCal(); }  // re-scroll to "now" after reopening
+}
+const calOpen = () => !$('#cal').classList.contains('collapsed');
+$('#toggle-cal').addEventListener('click', () => setCalOpen(!calOpen()));
+$('#cal-close').addEventListener('click', () => setCalOpen(false));
+let startClosed = false;
+try { startClosed = !!localStorage.getItem('calCollapsed'); } catch { /* ignore */ }
+setCalOpen(!startClosed);
 addEventListener('hashchange', () => setView(location.hash.slice(1)));
 
 /* keep fresh: re-sync when the window regains focus, and roll over at midnight */

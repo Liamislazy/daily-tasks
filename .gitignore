@@ -7,3 +7,5 @@ token.json
 build/
 dist/
 *.spec
+# local tool cache (not part of the app)
+.enola/

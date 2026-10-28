@@ -181,6 +181,8 @@ h1 { font-size: 32px; font-weight: 700; margin: 0; letter-spacing: -0.01em; }
   display: flex; flex-direction: column;
 }
 #cal.collapsed { display: none; }
+#toggle-cal.on { background: var(--bg-hover); }
+#cal-close { margin-left: 4px; }
 .cal-head { display: flex; align-items: center; gap: 4px; padding: 14px 14px 8px; }
 .cal-head .day { font-weight: 600; flex: 1; }
 .cal-head .day small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }

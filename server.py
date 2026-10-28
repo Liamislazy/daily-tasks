@@ -161,10 +161,16 @@ def make_handler(app: App, port: int):
     return Handler
 
 
+PREFERRED_PORT = 47821  # fixed so the page's origin (and its saved settings) stays the same between launches
+
+
 def serve(token: str) -> tuple[ThreadingHTTPServer, App]:
-    """Bind to a free localhost port. Call run_until_idle() to serve."""
+    """Bind to localhost (preferred port, else any free one). Call run_until_idle() to serve."""
     app = App(token)
-    httpd = ThreadingHTTPServer(("127.0.0.1", 0), None)
+    try:
+        httpd = ThreadingHTTPServer(("127.0.0.1", PREFERRED_PORT), None)
+    except OSError:  # port taken by something else
+        httpd = ThreadingHTTPServer(("127.0.0.1", 0), None)
     httpd.RequestHandlerClass = make_handler(app, httpd.server_address[1])
     httpd.daemon_threads = True
     return httpd, app

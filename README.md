@@ -17,11 +17,12 @@ Everything syncs with Google, so changes also show up on your phone, in Gmail an
   - **Drag a task onto the timeline** to schedule it as a 30-minute event at that time.
   - **Drag an event** to move it, drag its **bottom edge** to change its length.
   - ‹ › to change day; the red line is now.
+  - Close it with **✕** (or press `C`) for more room; bring it back with the **📅** button. It remembers your choice.
 
 Click any card to open its side panel: rename it, set the due date, move it to another list, write notes,
 or schedule it on the calendar for a specific time and duration. Changes save automatically.
 
-**Shortcuts:** `N` new task · `/` or `Ctrl+K` search · `1` `2` `3` switch views · `R` refresh · `Esc` close panel.
+**Shortcuts:** `N` new task · `/` or `Ctrl+K` search · `1` `2` `3` switch views · `R` refresh · `C` show/hide calendar · `Esc` close panel.
 
 ## How it works
 
