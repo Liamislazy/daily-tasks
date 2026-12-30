@@ -11,9 +11,12 @@ Everything syncs with Google, so changes also show up on your phone, in Gmail an
 
 - **Today**: what's overdue, due today and due in the next 3 days, plus the **next step** from each list with a
   *Do today* button. This is the page that pops up, filling the screen, when you log in.
+  At the top: your **streak** (days in a row with a finished task) and a GitHub-style year calendar, brighter = more
+  tasks finished that day. It's read from Google Tasks, so tasks you delete there stop counting.
 - **Board**: Kanban columns by date: *No date · Overdue · Today · Tomorrow · Upcoming · Done today*.
   **Drag a card to another column to change its due date** (dropping on *Upcoming* sets it to one week out; *Done today* completes it).
 - **Lists**: one column per Google Tasks list. **Drag to reorder** or **drag to another list to move it**. Subtasks are shown under their parent.
+  The **Finished** column holds the past year's completed tasks: drop a task there to finish it, drag one out to reopen it.
 - **Calendar** (right side): a day timeline of all your checked calendars.
   - **Drag a task onto the timeline** to schedule it as a 30-minute event at that time.
   - **Drag an event** to move it, drag its **bottom edge** to change its length.
@@ -27,6 +30,8 @@ or schedule it on the calendar for a specific time and duration. Changes save au
 
 On Board and Lists the **mouse wheel scrolls sideways**; `Shift` + wheel scrolls the column under the pointer, and holding
 the wheel button while dragging pans in any direction.
+
+Drag the inner edge of either sidebar to resize it; double-click the edge to reset.
 
 **Shortcuts:** `N` new task · `/` or `Ctrl+K` search · `1` `2` `3` switch views · `R` refresh · `B` show/hide left sidebar · `C` show/hide calendar · `Esc` close panel.
 

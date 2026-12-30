@@ -113,6 +113,18 @@ class GoogleClient:
                 out.append(self._task_json(t, tl["id"]))
         return out
 
+    def finished_tasks(self, lists: list[dict], days: int = 371) -> list[dict]:
+        """Tasks completed in the last `days` days, not counting today (list_tasks returns those)."""
+        today = dt.date.today()
+        start, _ = _day_bounds(today - dt.timedelta(days))
+        end, _ = _day_bounds(today)
+        return [
+            self._task_json(t, tl["id"])
+            for tl in lists
+            for t in self._fetch(tl["id"], showCompleted=True, showHidden=True, completedMin=start, completedMax=end)
+            if t.get("status") == "completed" and t.get("title", "").strip()
+        ]
+
     @staticmethod
     def _task_json(t: dict, list_id: str) -> dict:
         return {
@@ -123,6 +135,7 @@ class GoogleClient:
             # Tasks API keeps only the date part of `due`; the time is always 00:00 UTC.
             "due": t["due"][:10] if t.get("due") else None,
             "done": t.get("status") == "completed",
+            "completed": t.get("completed"),  # UTC timestamp, or None
             "parent": t.get("parent"),
             "position": t.get("position", ""),
         }

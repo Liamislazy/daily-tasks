@@ -74,6 +74,8 @@ class App:
         c = self.client
         if path == "state":
             return self.state(dt.date.fromisoformat(query["day"]))
+        if path == "history":
+            return {"tasks": c.finished_tasks(c.task_lists())}
         if path == "events":
             return {"events": c.events_on(dt.date.fromisoformat(query["day"]))}
         if path == "task/create":

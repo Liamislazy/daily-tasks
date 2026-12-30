@@ -56,6 +56,11 @@ function dueLabel(due) {
   return parseYmd(due).toLocaleDateString([], { day: 'numeric', month: 'short' });
 }
 
+function doneLabel(day) {
+  const diff = Math.round((parseYmd(today()) - parseYmd(day)) / 864e5);
+  return diff < 7 ? dueLabel(day) : parseYmd(day).toLocaleDateString([], { day: 'numeric', month: 'short' });
+}
+
 function nextSlot() {
   const d = new Date();
   d.setMinutes(Math.ceil((d.getMinutes() + 1) / SNAP) * SNAP, 0, 0);
@@ -107,11 +112,12 @@ function scheduleSync() {
 /* ============================================================ state */
 const VIEWS = ['today', 'board', 'lists'];
 const S = {
-  lists: [], tasks: [], events: [], todayEvents: [],
+  lists: [], tasks: [], history: [], historyDay: null,  // history: finished before today
+  events: [], todayEvents: [],
   day: today(),
   view: VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board',
   q: '', list: null, loaded: false, error: null, lastLoad: 0,
-  peek: null, adding: null, showDone: {},
+  peek: null, adding: null,
   dragging: null, renderPending: false, evDrag: false, scrolledDay: null,
 };
 
@@ -132,11 +138,31 @@ async function load(quiet) {
     if (S.loaded) toast('' + e.message);
   }
   render();
+  if (S.loaded && S.historyDay !== today()) loadHistory();
 }
+
+/** Finished tasks of the past year; only needed once a day, today's come with every sync. */
+async function loadHistory() {
+  const day = today();
+  try {
+    S.history = (await api('history')).tasks.filter(t => doneDay(t) < day && !S.tasks.some(x => x.id === t.id));
+    S.historyDay = day;
+    render();
+  } catch (e) {
+    toast('Could not load finished tasks: ' + e.message);
+  }
+}
+const doneDay = t => ymd(new Date(t.completed));
+const finished = () => [...S.tasks.filter(t => t.done), ...S.history];
 
 /** All-day first, then by start time (events arrive grouped per calendar). */
 const sortEvents = evs => evs.sort((a, b) => (b.all_day - a.all_day) || (new Date(a.start) - new Date(b.start)));
-const findTask = id => S.tasks.find(t => t.id === id);
+const findTask = id => S.tasks.find(t => t.id === id) || S.history.find(t => t.id === id);
+/** A task from the history is being changed: from now on treat it like the current ones. */
+function adopt(task) {
+  const i = S.history.indexOf(task);
+  if (i >= 0) { S.history.splice(i, 1); S.tasks.push(task); }
+}
 const listName = id => S.lists.find(l => l.id === id)?.title || '';
 const listColor = id => COLORS[Math.max(0, S.lists.findIndex(l => l.id === id)) % COLORS.length];
 const inList = t => !S.list || t.list_id === S.list;
@@ -196,11 +222,12 @@ const loadingHtml = () => `<div class="notice"><h2><span class="spinner"></span>
 
 const errorHtml = err => `<div class="notice"><h2>Couldn't load your tasks</h2><p>${esc(err)}</p><button class="btn primary" data-retry>Try again</button></div>`;
 
-function cardHtml(t, { showList = true, showDue = true, child = false } = {}) {
+function cardHtml(t, { showList = true, showDue = true, showDone = false, child = false } = {}) {
   const t0 = today();
   const overdue = !t.done && t.due && t.due < t0;
   const meta = [];
   if (t.due && showDue) meta.push(`<span class="${overdue ? 'late' : ''}">${esc(dueLabel(t.due))}</span>`);
+  if (showDone && t.completed) meta.push(`<span>${esc(doneLabel(doneDay(t)))}</span>`);
   if (showList && S.lists.length > 1) meta.push(`<span><i class="swatch c-${listColor(t.list_id)}"></i>${esc(listName(t.list_id))}</span>`);
   if (t.notes) meta.push(`<span title="${esc(t.notes)}">${icon('note')}Notes</span>`);
   return `<div class="card${t.done ? ' done' : ''}${child ? ' child' : ''}" draggable="true" data-task="${esc(t.id)}">`
@@ -241,12 +268,13 @@ function boardHtml() {
   }).join('')}</div>`;
 }
 
+const FINISHED_SHOWN = 100;
+
 /* ---- lists: one column per Google Tasks list; drag to reorder or move between lists */
 function listsHtml() {
   const cols = S.lists.filter(l => !S.list || l.id === S.list).map(l => {
     const mine = S.tasks.filter(t => t.list_id === l.id);
     const open = mine.filter(t => !t.done);
-    const done = mine.filter(t => t.done && visible(t));
     const ids = new Set(open.map(t => t.id));
     const byPos = (a, b) => a.position.localeCompare(b.position);
     const blocks = open.filter(t => !t.parent || !ids.has(t.parent)).sort(byPos).map(t => {
@@ -254,16 +282,52 @@ function listsHtml() {
       if (!visible(t) && !kids.length) return '';
       return `<div class="block" data-block="${esc(t.id)}">${cardHtml(t, { showList: false })}${kids.map(k => cardHtml(k, { showList: false, child: true })).join('')}</div>`;
     }).join('');
-    const showDone = S.showDone[l.id];
     return `<div class="column" data-list="${esc(l.id)}">
       <div class="col-head c-${listColor(l.id)}"><span class="name" title="${esc(l.title)}">${esc(l.title)}</span><span class="count">${open.length}</span></div>
       <div class="col-cards" data-sortable>${blocks}</div>
       ${newRowHtml('list:' + l.id)}
-      ${done.length ? `<button class="completed-toggle" data-toggle-done="${esc(l.id)}">${showDone ? 'Hide' : 'Show'} ${done.length} completed today</button>
-        ${showDone ? `<div class="col-cards">${done.map(t => cardHtml(t, { showList: false })).join('')}</div>` : ''}` : ''}
     </div>`;
   }).join('');
-  return `<div class="board">${cols}<div class="add-list">${newRowHtml('newlist', 'Add a list')}</div></div>`;
+  const all = finished().filter(visible).sort((a, b) => b.completed.localeCompare(a.completed));
+  const done = `<div class="column" data-col="done">
+    <div class="col-head c-green"><span class="name">Finished</span><span class="count">${all.length}</span></div>
+    ${all.length ? `<div class="col-cards">${all.slice(0, FINISHED_SHOWN).map(t => cardHtml(t, { showDue: false, showDone: true })).join('')}
+      ${all.length > FINISHED_SHOWN ? `<div class="col-note">Showing the latest ${FINISHED_SHOWN}</div>` : ''}</div>`
+      : '<div class="col-note">Drop a task here to finish it</div>'}</div>`;
+  return `<div class="board">${cols}${done}<div class="add-list">${newRowHtml('newlist', 'Add a list')}</div></div>`;
+}
+
+/* ---- streak + a square per day for the past year; brighter = more tasks finished */
+function activityHtml() {
+  const perDay = {};
+  for (const t of finished()) if (inList(t)) perDay[doneDay(t)] = (perDay[doneDay(t)] || 0) + 1;
+  const t = today(), n = d => perDay[d] || 0;
+
+  let streak = 0;
+  for (let d = n(t) ? t : addDays(t, -1); n(d); d = addDays(d, -1)) streak++;  // today still counts as open
+  let best = 0, run = 0, total = 0, cells = '', months = '';
+  const WEEKS = 53;
+  const start = addDays(t, -parseYmd(t).getDay() - 7 * (WEEKS - 1));  // a Sunday
+  let lastMonth = -1;
+  for (let i = 0, d = start; d <= t; i++, d = addDays(d, 1)) {
+    const c = n(d), date = parseYmd(d);
+    total += c;
+    run = c ? run + 1 : 0;
+    best = Math.max(best, run);
+    const level = c === 0 ? 0 : c <= 1 ? 1 : c <= 3 ? 2 : c <= 5 ? 3 : 4;
+    cells += `<i class="l${level}${d === t ? ' now' : ''}" title="${c ? plural(c, 'task') : 'Nothing'} finished on ${date.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}"></i>`;
+    if (i % 7 === 0 && date.getMonth() !== lastMonth) {
+      if (date.getDate() <= 7) months += `<span style="grid-column:${i / 7 + 1}">${date.toLocaleDateString([], { month: 'short' })}</span>`;
+      lastMonth = date.getMonth();
+    }
+  }
+  const hint = n(t) ? `${plural(n(t), 'task')} finished today` : streak ? 'Finish a task today to keep it going' : 'Finish a task to start a streak';
+  return `<section class="activity">
+    <div class="streak"><div><b>${streak}</b> day streak</div><p>${hint}</p><p>Best ${plural(best, 'day')}, ${plural(total, 'task')} this year</p></div>
+    <div class="heat" role="img" aria-label="${plural(total, 'task')} finished in the past year, ${streak} day streak">
+      <div class="heat-days"><span>Mon</span><span>Wed</span><span>Fri</span></div>
+      <div class="heat-scroll"><div class="heat-inner"><div class="heat-months">${months}</div><div class="heat-grid">${cells}</div></div></div>
+    </div></section>`;
 }
 
 /* ---- today: what's due, plus the next undated step from each list */
@@ -298,7 +362,7 @@ function todayHtml() {
   // The open sidebar already shows today's events; don't list them twice.
   const showAgenda = !calOpen() || S.day !== t;
 
-  return `<div class="today">
+  return `${activityHtml()}<div class="today">
     <div>${overdue.length ? tasks('Overdue', overdue, '', 'late') : ''}${tasks('Due today', dueToday, 'today')}${soon.length ? tasks('Next 3 days', soon) : ''}</div>
     <div>${showAgenda ? `<section><h2>Schedule</h2>${agenda}</section>` : ''}
       <section><h2>Next steps</h2><div class="stack zone" data-col="nodate">${steps || '<div class="empty">No undated tasks waiting.</div>'}</div></section></div>
@@ -449,6 +513,7 @@ $('#timeline').addEventListener('pointerdown', e => {
 
 /* ======================================================= mutations */
 function updateTask(task, changes) {
+  if ('done' in changes) { adopt(task); task.completed = changes.done ? new Date().toISOString() : null; }
   Object.assign(task, changes);
   render();
   if (S.peek?.type === 'task' && S.peek.id === task.id && !('notes' in changes && Object.keys(changes).length === 1)) renderPeek();
@@ -462,8 +527,9 @@ async function moveTask(task, listId, previous) {
   const fromList = task.list_id;
   const prevTask = previous && findTask(previous);
   const wasDone = task.done;
+  adopt(task);
   // Optimistic: a position just after `previous` (Google positions are zero-padded digit strings).
-  Object.assign(task, { list_id: listId, parent: null, done: false, position: prevTask ? prevTask.position + '5' : '' });
+  Object.assign(task, { list_id: listId, parent: null, done: false, completed: null, position: prevTask ? prevTask.position + '5' : '' });
   render();
   if (wasDone) await act(api('task/update', { list_id: fromList, id: task.id, changes: { done: false } }));
   await act(api('task/move', { list_id: fromList, id: task.id, dest_list_id: listId, previous }));
@@ -471,6 +537,7 @@ async function moveTask(task, listId, previous) {
 
 function deleteTask(task) {
   if (!confirm(`Delete “${task.title}”?`)) return;
+  S.history = S.history.filter(t => t !== task);
   S.tasks = S.tasks.filter(t => t !== task && t.parent !== task.id);
   if (S.peek?.id === task.id) closePeek();
   render();
@@ -740,8 +807,6 @@ document.addEventListener('click', e => {
   if (card) return openPeek(card.dataset.task);
   const add = t.closest('[data-add]');
   if (add) { S.adding = add.dataset.add; render(); $('.new-input')?.focus(); return; }
-  const tog = t.closest('[data-toggle-done]');
-  if (tog) { S.showDone[tog.dataset.toggleDone] = !S.showDone[tog.dataset.toggleDone]; return render(); }
   const tab = t.closest('.tab');
   if (tab?.dataset.view) return setView(tab.dataset.view);
   const chip = t.closest('.ev-chip');
@@ -822,6 +887,30 @@ const railOpen = () => !$('#rail').classList.contains('collapsed');
 $('#rail-close').addEventListener('click', () => setRailOpen(false));
 $('#rail-open').addEventListener('click', () => setRailOpen(true));
 try { if (localStorage.getItem('railCollapsed')) setRailOpen(false); } catch { /* ignore */ }
+
+/* drag a sidebar's edge to resize it; the width is remembered, double-click resets it */
+const SIDEBARS = { rail: { min: 180, max: 420, dir: 1 }, cal: { min: 240, max: 600, dir: -1 } };
+function setSideWidth(key, px) {
+  const root = document.documentElement.style, name = `--${key}-w`;
+  if (px) root.setProperty(name, px + 'px'); else root.removeProperty(name);
+  try { localStorage.setItem(key + 'Width', px || ''); } catch { /* storage unavailable */ }
+}
+$$('.grip').forEach(grip => {
+  const key = grip.dataset.grip, { min, max, dir } = SIDEBARS[key];
+  try { const saved = +localStorage.getItem(key + 'Width'); if (saved) setSideWidth(key, saved); } catch { /* ignore */ }
+  grip.addEventListener('pointerdown', e => {
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const x0 = e.clientX, w0 = grip.parentElement.offsetWidth;
+    grip.setPointerCapture(e.pointerId);
+    grip.classList.add('on');
+    const move = m => setSideWidth(key, Math.round(Math.max(min, Math.min(max, w0 + (m.clientX - x0) * dir))));
+    const stop = () => { grip.classList.remove('on'); grip.removeEventListener('pointermove', move); };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('lostpointercapture', stop, { once: true });
+  });
+  grip.addEventListener('dblclick', () => setSideWidth(key, null));
+});
 
 /* Board and Lists: the mouse wheel moves sideways (Shift + wheel scrolls the column under the pointer);
    holding the wheel button and dragging pans both ways. Touchpads keep their natural directions. */
