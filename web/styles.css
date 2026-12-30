@@ -62,7 +62,11 @@ svg { display: block; width: 18px; height: 18px; flex: none; }
 
 /* ------------------------------------------------------------------ rail */
 #rail { flex: 0 0 236px; background: var(--rail); padding: 18px 12px 12px; display: flex; flex-direction: column; min-height: 0; }
-.search-wrap { display: flex; align-items: center; gap: 8px; padding: 0 10px; margin-bottom: 14px; border: 1px solid var(--border); border-radius: 8px; color: var(--faint); }
+#rail.collapsed { display: none; }
+#rail-open { display: none; margin: 3px -6px 0 -6px; }
+#rail.collapsed ~ #main #rail-open { display: inline-flex; }
+.rail-top { display: flex; align-items: center; gap: 4px; margin-bottom: 14px; }
+.search-wrap { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 0 10px; border: 1px solid var(--border); border-radius: 8px; color: var(--faint); }
 .search-wrap:focus-within { border-color: var(--accent); }
 .search-wrap svg { width: 16px; height: 16px; }
 .search-wrap input { flex: 1; min-width: 0; border: 0; background: none; outline: none; padding: 7px 0; color: var(--text); }
@@ -173,6 +177,7 @@ h2.late { color: var(--late); }
 .col-cards { display: flex; flex-direction: column; gap: 7px; overflow-y: auto; min-height: 0; scrollbar-gutter: stable; }
 .col-cards > * { flex: none; }
 .block { display: flex; flex-direction: column; gap: 7px; }
+.board.panning, .board.panning * { cursor: grabbing !important; }
 .col-note { color: var(--faint); font-size: 13px; padding: 4px; }
 .completed-toggle { color: var(--muted); font-size: 13px; padding: 8px 12px; text-align: left; }
 .completed-toggle:hover { color: var(--text); }
@@ -253,6 +258,7 @@ h2.late { color: var(--late); }
   #rail { flex-basis: 60px; padding: 14px 8px; }
   #rail .lbl, #rail .count, .search-wrap, .rail-title, #rail-lists { display: none; }
   #refresh { margin-top: auto; }
+  .rail-top { justify-content: center; }
   .page-head, #view { padding-left: 18px; padding-right: 18px; }
 }
 @media (max-width: 720px) { #cal { position: fixed; inset: 0 0 0 auto; width: 300px; background: var(--bg); z-index: 10; box-shadow: var(--lift); } }

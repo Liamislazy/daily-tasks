@@ -15,8 +15,9 @@
   </div>
   <div id="app">
     <aside id="rail">
-      <div class="search-wrap"><span data-icon="search"></span>
+      <div class="rail-top"><div class="search-wrap"><span data-icon="search"></span>
         <input id="search" placeholder="Search tasks" aria-label="Search tasks" autocomplete="off"><kbd>/</kbd></div>
+        <button class="icon-btn" id="rail-close" title="Hide sidebar (B)" aria-label="Hide sidebar"><span data-icon="panelLeft"></span></button></div>
       <nav id="nav" aria-label="Views">
         <button class="tab" data-view="today" title="Today (1)"><span data-icon="sun"></span><span class="lbl">Today</span><span class="count" id="n-today"></span></button>
         <button class="tab" data-view="board" title="Board (2)"><span data-icon="board"></span><span class="lbl">Board</span></button>
@@ -29,6 +30,7 @@
 
     <main id="main">
       <header class="page-head">
+        <button class="icon-btn" id="rail-open" title="Show sidebar (B)" aria-label="Show sidebar"><span data-icon="panelLeft"></span></button>
         <div class="head-text"><h1 id="title"></h1><div id="sub"></div></div>
         <button class="btn" id="toggle-cal"><span data-icon="calendar"></span>Calendar</button>
       </header>

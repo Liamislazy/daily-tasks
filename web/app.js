@@ -27,6 +27,7 @@ const ICONS = {
   min: '<path d="M5 12h14"/>',
   max: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
   panel: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14M8 10l2 2-2 2"/>',
+  panelLeft: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
 };
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -146,15 +147,19 @@ const defaultList = () => S.list || S.lists[0]?.id;
 const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /* ========================================================== render */
+const colKey = el => { const c = el.closest('.column'); return c.dataset.col || c.dataset.list; };
+
 function render() {
   if (S.dragging) { S.renderPending = true; return; }
   const keep = captureInput();
+  const scrolls = $$('.col-cards').filter(c => c.scrollTop).map(c => [colKey(c), c.scrollTop]);
   $$('.tab').forEach(b => b.classList.toggle('active', b.dataset.view === S.view));
   renderHead();
   renderRail();
   const v = $('#view');
   if (!S.loaded) v.innerHTML = S.error ? errorHtml(S.error) : loadingHtml();
   else v.innerHTML = S.view === 'today' ? todayHtml() : S.view === 'board' ? boardHtml() : listsHtml();
+  for (const [key, top] of scrolls) { const el = $$('.col-cards').find(c => colKey(c) === key); if (el) el.scrollTop = top; }
   renderCal();
   restoreInput(keep);
 }
@@ -763,8 +768,9 @@ document.addEventListener('keydown', e => {
   const typing = e.target.matches?.('input, textarea, select, [contenteditable]');
   if (e.key === 'Escape') { if (S.peek) closePeek(); else if (typing) e.target.blur(); return; }
   if (typing || e.ctrlKey && e.key !== 'k' || e.altKey || e.metaKey) return;
-  if (e.key === '/' || (e.ctrlKey && e.key === 'k')) { e.preventDefault(); $('#search').focus(); }
+  if (e.key === '/' || (e.ctrlKey && e.key === 'k')) { e.preventDefault(); setRailOpen(true); $('#search').focus(); }
   else if (e.key === 'r') load(true);
+  else if (e.key === 'b') setRailOpen(!railOpen());
   else if (e.key === 'c') setCalOpen(!calOpen());
   else if (e.key === 'n') {
     e.preventDefault();
@@ -807,6 +813,54 @@ $('#cal-close').addEventListener('click', () => setCalOpen(false));
 let startClosed = false;
 try { startClosed = !!localStorage.getItem('calCollapsed'); } catch { /* ignore */ }
 setCalOpen(!startClosed);
+/** Show or hide the left sidebar and remember the choice. */
+function setRailOpen(open) {
+  $('#rail').classList.toggle('collapsed', !open);
+  try { localStorage.setItem('railCollapsed', open ? '' : '1'); } catch { /* storage unavailable */ }
+}
+const railOpen = () => !$('#rail').classList.contains('collapsed');
+$('#rail-close').addEventListener('click', () => setRailOpen(false));
+$('#rail-open').addEventListener('click', () => setRailOpen(true));
+try { if (localStorage.getItem('railCollapsed')) setRailOpen(false); } catch { /* ignore */ }
+
+/* Board and Lists: the mouse wheel moves sideways (Shift + wheel scrolls the column under the pointer);
+   holding the wheel button and dragging pans both ways. Touchpads keep their natural directions. */
+const viewEl = $('#view');
+let wheelTarget = null;
+viewEl.addEventListener('wheel', e => {
+  if (!e.target.closest('.board') || e.ctrlKey) return;
+  const notch = e.wheelDeltaY || e.wheelDeltaX;
+  if (!notch || notch % 120) return;  // touchpad
+  const delta = e.deltaY || e.deltaX;
+  if (e.shiftKey) {
+    const col = e.target.closest('.column')?.querySelector('.col-cards');
+    if (col) { e.preventDefault(); col.scrollBy({ top: delta }); }
+    return;
+  }
+  const max = viewEl.scrollWidth - viewEl.clientWidth;
+  if (max <= 1 || !e.deltaY) return;  // everything fits: leave the wheel to the column
+  e.preventDefault();
+  wheelTarget = Math.max(0, Math.min(max, (wheelTarget ?? viewEl.scrollLeft) + delta * 1.5));
+  viewEl.scrollTo({ left: wheelTarget, behavior: 'smooth' });
+}, { passive: false });
+viewEl.addEventListener('scrollend', () => { wheelTarget = null; });
+
+viewEl.addEventListener('mousedown', e => {
+  const board = e.button === 1 && e.target.closest('.board');
+  if (!board) return;
+  e.preventDefault();  // no browser autoscroll
+  const col = e.target.closest('.column')?.querySelector('.col-cards');
+  board.classList.add('panning');
+  const move = m => {
+    if (!(m.buttons & 4)) return stop();
+    viewEl.scrollLeft -= m.movementX;
+    if (col) col.scrollTop -= m.movementY;
+  };
+  const stop = () => { board.classList.remove('panning'); removeEventListener('mousemove', move); removeEventListener('mouseup', stop); };
+  addEventListener('mousemove', move);
+  addEventListener('mouseup', stop);
+});
+
 addEventListener('hashchange', () => setView(location.hash.slice(1)));
 
 /* the app's own window has no title bar: the page provides the buttons and the drag strip */

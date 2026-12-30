@@ -25,7 +25,10 @@ Click a list under **Show only** in the left sidebar to see just that list. The 
 Click any card to open its side panel: rename it, set the due date, move it to another list, write notes,
 or schedule it on the calendar for a specific time and duration. Changes save automatically.
 
-**Shortcuts:** `N` new task · `/` or `Ctrl+K` search · `1` `2` `3` switch views · `R` refresh · `C` show/hide calendar · `Esc` close panel.
+On Board and Lists the **mouse wheel scrolls sideways**; `Shift` + wheel scrolls the column under the pointer, and holding
+the wheel button while dragging pans in any direction.
+
+**Shortcuts:** `N` new task · `/` or `Ctrl+K` search · `1` `2` `3` switch views · `R` refresh · `B` show/hide left sidebar · `C` show/hide calendar · `Esc` close panel.
 
 ## How it works
 
