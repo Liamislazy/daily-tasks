@@ -223,6 +223,16 @@ h2.late { color: var(--late); }
 .notes { width: 100%; flex: 1; min-height: 160px; border: 1px solid var(--border); background: var(--bg); border-radius: 9px; padding: 12px 14px; resize: none; }
 .notes::placeholder { color: var(--faint); }
 
+/* ------------------------------ window strip (only in the app's own window) */
+#titlebar { display: none; }
+.native #titlebar { position: fixed; inset: 0 0 auto 0; height: 34px; z-index: 40; display: flex; justify-content: flex-end; }
+#titlebar button { width: 44px; display: grid; place-items: center; color: var(--faint); }
+#titlebar button:hover { background: var(--hover); color: var(--text); }
+#titlebar #win-close:hover { background: #c42b1c; color: #fff; }
+#titlebar svg { width: 15px; height: 15px; }
+.native #rail, .native .page-head, .native .cal-head { padding-top: 40px; }
+.native .peek-bar { padding-top: 38px; }
+
 /* ---------------------------------------------------------------- states */
 #toast {
   position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 16px); opacity: 0; background: var(--text); color: var(--bg);

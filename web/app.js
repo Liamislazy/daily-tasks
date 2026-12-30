@@ -24,6 +24,9 @@ const ICONS = {
   left: '<path d="m15 5-7 7 7 7"/>',
   right: '<path d="m9 5 7 7-7 7"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  min: '<path d="M5 12h14"/>',
+  max: '<rect x="5" y="5" width="14" height="14" rx="2"/>',
+  panel: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M15 5v14M8 10l2 2-2 2"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
 };
 const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
@@ -805,6 +808,23 @@ let startClosed = false;
 try { startClosed = !!localStorage.getItem('calCollapsed'); } catch { /* ignore */ }
 setCalOpen(!startClosed);
 addEventListener('hashchange', () => setView(location.hash.slice(1)));
+
+/* the app's own window has no title bar: the page provides the buttons and the drag strip */
+if (new URLSearchParams(location.search).has('native')) {
+  document.body.classList.add('native');
+  const win = name => window.pywebview?.api?.[name]?.();
+  $('#win-min').addEventListener('click', () => win('minimize'));
+  $('#win-max').addEventListener('click', () => win('toggle_maximize'));
+  $('#win-close').addEventListener('click', () => win('close'));
+  const strip = $('#titlebar');
+  let from = null;
+  strip.addEventListener('pointerdown', e => { from = e.target === strip && e.button === 0 ? e : null; });
+  strip.addEventListener('pointermove', e => {
+    if (!from || !(e.buttons & 1)) { from = null; return; }
+    if (Math.hypot(e.clientX - from.clientX, e.clientY - from.clientY) > 3) { from = null; win('drag'); }
+  });
+  strip.addEventListener('dblclick', e => { if (e.target === strip) win('toggle_maximize'); });
+}
 
 /* keep fresh: re-sync when the window regains focus, and roll over at midnight */
 let lastDay = today();

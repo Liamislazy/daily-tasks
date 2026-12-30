@@ -8,6 +8,11 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+  <div id="titlebar">
+    <button id="win-min" title="Minimize" aria-label="Minimize"><span data-icon="min"></span></button>
+    <button id="win-max" title="Maximize or restore" aria-label="Maximize or restore"><span data-icon="max"></span></button>
+    <button id="win-close" title="Close" aria-label="Close window"><span data-icon="x"></span></button>
+  </div>
   <div id="app">
     <aside id="rail">
       <div class="search-wrap"><span data-icon="search"></span>
@@ -36,7 +41,7 @@
         <button class="icon-btn" id="cal-prev" title="Previous day" aria-label="Previous day"><span data-icon="left"></span></button>
         <button class="icon-btn" id="cal-today" title="Go to today">Today</button>
         <button class="icon-btn" id="cal-next" title="Next day" aria-label="Next day"><span data-icon="right"></span></button>
-        <button class="icon-btn" id="cal-close" title="Close calendar (C)" aria-label="Close calendar"><span data-icon="x"></span></button>
+        <button class="icon-btn" id="cal-close" title="Hide calendar (C)" aria-label="Hide calendar"><span data-icon="panel"></span></button>
       </div>
       <div class="all-day" id="all-day"></div>
       <div class="tl-scroll" id="tl-scroll">

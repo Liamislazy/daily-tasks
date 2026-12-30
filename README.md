@@ -18,7 +18,7 @@ Everything syncs with Google, so changes also show up on your phone, in Gmail an
   - **Drag a task onto the timeline** to schedule it as a 30-minute event at that time.
   - **Drag an event** to move it, drag its **bottom edge** to change its length.
   - ‹ › to change day; the amber line is now.
-  - Close it with **✕** (or press `C`) for more room; bring it back with the **Calendar** button. It remembers your choice.
+  - Hide it with the panel button in its header (or press `C`) for more room; bring it back with the **Calendar** button. It remembers your choice.
 
 Click a list under **Show only** in the left sidebar to see just that list. The colors follow Windows' light/dark setting.
 
@@ -30,7 +30,9 @@ or schedule it on the calendar for a specific time and duration. Changes save au
 ## How it works
 
 `app.py` starts a tiny local server (bound to 127.0.0.1, every API call needs a random per-session key) and
-opens the UI in a chromeless Edge/Chrome app window. The server stops by itself once you close the window.
+shows the UI in the app's own window (`window.py`, using Windows' built-in WebView2). The window has no title bar: drag the
+top strip to move it, double-click the strip to maximize or restore. Without WebView2 it falls back to an Edge/Chrome app window.
+The server stops when you close the window.
 Your Google sign-in never leaves your computer: it's stored in `%USERPROFILE%\.daily-tasks\`.
 
 ## Setup
@@ -78,6 +80,7 @@ The login popup appears when you **log in** (boot or sign-out/sign-in), not when
 | File | What it is |
 | --- | --- |
 | `app.py` | Launcher (`--startup` opens the Today page) |
+| `window.py` | The app window, without a title bar |
 | `server.py` | Local server + JSON API |
 | `google_client.py` | Google Tasks + Calendar calls and sign-in |
 | `web/` | The UI: `index.html`, `styles.css`, `app.js` |

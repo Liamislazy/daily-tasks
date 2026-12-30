@@ -3,8 +3,8 @@
     python app.py            open the board
     python app.py --startup  open the "Today" page (used at Windows login)
 
-Starts a small local server (or reuses the one already running) and opens the UI in a
-chromeless Edge/Chrome app window. The server exits by itself once all windows are closed.
+Starts a small local server and shows the UI in the app's own window (WebView2), or in an Edge/Chrome
+app window if WebView2 is missing. If the app is already open, its window is brought to the front.
 """
 
 from __future__ import annotations
@@ -23,8 +23,11 @@ import webbrowser
 from ctypes import wintypes
 from pathlib import Path
 
+from webview.errors import WebViewException
+
 from google_client import DATA_DIR
 from server import run_until_idle, serve
+from window import focus_existing, show
 
 STATE_FILE = DATA_DIR / "server.json"  # port + token of the running instance
 
@@ -98,7 +101,8 @@ def main() -> None:
 
     info = running_instance()
     if info:
-        open_window(info, view)
+        if not focus_existing():
+            open_window(info, view)
         return
 
     token = secrets.token_urlsafe(24)
@@ -106,6 +110,14 @@ def main() -> None:
     info = {"port": httpd.server_address[1], "token": token}
     STATE_FILE.write_text(json.dumps(info))
     try:
+        threading.Thread(target=httpd.serve_forever, daemon=True).start()
+        try:
+            show(f"http://127.0.0.1:{info['port']}/?t={token}&native=1#{view}")
+            app.finish_requests()
+            STATE_FILE.unlink(missing_ok=True)
+            os._exit(0)  # skip the .NET runtime's slow shutdown
+        except WebViewException:  # no WebView2 on this PC: use an Edge/Chrome window instead
+            httpd.shutdown()
         open_window(info, view)
         run_until_idle(httpd, app)
     finally:

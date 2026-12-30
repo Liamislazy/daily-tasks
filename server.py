@@ -39,6 +39,8 @@ class App:
         self.api_lock = threading.Lock()  # googleapiclient's transport isn't thread-safe
         self._client: GoogleClient | None = None
         self.windows: dict[str, float] = {}
+        self.pending = 0  # API calls being handled or waiting for the lock
+        self.pending_lock = threading.Lock()
         self.started = time.monotonic()
         self.last_bye = 0.0
 
@@ -48,6 +50,17 @@ class App:
             wait_for_internet()
             self._client = GoogleClient()
         return self._client
+
+    def count_request(self, change: int) -> None:
+        with self.pending_lock:
+            self.pending += change
+
+    def finish_requests(self, timeout: float = 20) -> None:
+        """After the window closed: let changes that are still on their way reach Google."""
+        deadline = time.monotonic() + timeout
+        time.sleep(0.5)  # requests sent at the very last moment
+        while self.pending and time.monotonic() < deadline:
+            time.sleep(0.1)
 
     def reset_client(self) -> None:
         self._client = None
@@ -148,6 +161,7 @@ def make_handler(app: App, port: int):
             if path == "bye":
                 app.bye(body.get("window", ""))
                 return self._json(HTTPStatus.OK, {})
+            app.count_request(1)
             try:
                 with app.api_lock:
                     try:
@@ -162,6 +176,8 @@ def make_handler(app: App, port: int):
                 self._json(HTTPStatus.BAD_REQUEST, {"error": f"missing or unknown: {e}"})
             except Exception as e:  # noqa: BLE001 - shown to the user as a toast
                 self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {"error": str(e)})
+            finally:
+                app.count_request(-1)
 
         do_GET = _dispatch
         do_POST = _dispatch
