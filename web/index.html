@@ -9,37 +9,40 @@
 </head>
 <body>
   <div id="app">
+    <aside id="rail">
+      <div class="search-wrap"><span data-icon="search"></span>
+        <input id="search" placeholder="Search tasks" aria-label="Search tasks" autocomplete="off"><kbd>/</kbd></div>
+      <nav id="nav" aria-label="Views">
+        <button class="tab" data-view="today" title="Today (1)"><span data-icon="sun"></span><span class="lbl">Today</span><span class="count" id="n-today"></span></button>
+        <button class="tab" data-view="board" title="Board (2)"><span data-icon="board"></span><span class="lbl">Board</span></button>
+        <button class="tab" data-view="lists" title="Lists (3)"><span data-icon="lists"></span><span class="lbl">Lists</span></button>
+      </nav>
+      <div class="rail-title">Show only</div>
+      <div id="rail-lists"></div>
+      <button class="tab" id="refresh" title="Sync with Google (R)"><span data-icon="sync"></span><span class="lbl" id="synced">Sync</span></button>
+    </aside>
+
     <main id="main">
       <header class="page-head">
-        <div class="page-icon">✅</div>
-        <h1>Daily Tasks</h1>
-        <div class="page-sub" id="sub"></div>
-        <nav class="views">
-          <button class="tab" data-view="today">☀️ Today</button>
-          <button class="tab" data-view="board">📋 Board</button>
-          <button class="tab" data-view="lists">🗂️ Lists</button>
-          <div class="spacer"></div>
-          <input class="search" id="search" placeholder="🔍 Search" autocomplete="off">
-          <button class="icon-btn" id="refresh" title="Refresh (R)">↻</button>
-          <button class="icon-btn" id="toggle-cal" title="Show/hide calendar">📅</button>
-        </nav>
+        <div class="head-text"><h1 id="title"></h1><div id="sub"></div></div>
+        <button class="btn" id="toggle-cal"><span data-icon="calendar"></span>Calendar</button>
       </header>
       <section id="view"></section>
     </main>
 
-    <aside id="cal">
+    <aside id="cal" aria-label="Calendar">
       <div class="cal-head">
         <div class="day" id="cal-day"></div>
-        <button class="icon-btn" id="cal-prev" title="Previous day">‹</button>
-        <button class="icon-btn" id="cal-today">Today</button>
-        <button class="icon-btn" id="cal-next" title="Next day">›</button>
-        <button class="icon-btn" id="cal-close" title="Close calendar (C)" aria-label="Close calendar">✕</button>
+        <button class="icon-btn" id="cal-prev" title="Previous day" aria-label="Previous day"><span data-icon="left"></span></button>
+        <button class="icon-btn" id="cal-today" title="Go to today">Today</button>
+        <button class="icon-btn" id="cal-next" title="Next day" aria-label="Next day"><span data-icon="right"></span></button>
+        <button class="icon-btn" id="cal-close" title="Close calendar (C)" aria-label="Close calendar"><span data-icon="x"></span></button>
       </div>
       <div class="all-day" id="all-day"></div>
       <div class="tl-scroll" id="tl-scroll">
         <div class="timeline" id="timeline"></div>
       </div>
-      <div class="cal-hint">Drag a task onto the timeline to schedule it</div>
+      <div class="cal-hint">Drag a task here to give it a time</div>
     </aside>
   </div>
 

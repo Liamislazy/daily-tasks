@@ -11,6 +11,24 @@ const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+/* line icons (24px grid) */
+const ICONS = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  board: '<rect x="3" y="4" width="5" height="16" rx="1.5"/><rect x="10" y="4" width="5" height="10" rx="1.5"/><rect x="17" y="4" width="4" height="13" rx="1.5"/>',
+  lists: '<path d="M9 6h12M9 12h12M9 18h12M4 6h.01M4 12h.01M4 18h.01"/>',
+  search: '<circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/>',
+  sync: '<path d="M20 11a8 8 0 0 0-14-4L3 10M3 4v6h6M4 13a8 8 0 0 0 14 4l3-3M21 20v-6h-6"/>',
+  calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  note: '<path d="M5 6h14M5 12h14M5 18h8"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  left: '<path d="m15 5-7 7 7 7"/>',
+  right: '<path d="m9 5 7 7-7 7"/>',
+  x: '<path d="M6 6l12 12M18 6 6 18"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+};
+const icon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+$$('[data-icon]').forEach(el => { el.outerHTML = icon(el.dataset.icon); });
+
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const parseYmd = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
@@ -69,7 +87,7 @@ async function act(promise, okMsg) {
     if (okMsg) toast(okMsg);
     return r;
   } catch (e) {
-    toast('⚠️ ' + e.message);
+    toast('' + e.message);
     return null;
   } finally {
     scheduleSync();
@@ -88,7 +106,7 @@ const S = {
   lists: [], tasks: [], events: [], todayEvents: [],
   day: today(),
   view: VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : 'board',
-  q: '', loaded: false, error: null, lastLoad: 0,
+  q: '', list: null, loaded: false, error: null, lastLoad: 0,
   peek: null, adding: null, showDone: {},
   dragging: null, renderPending: false, evDrag: false, scrolledDay: null,
 };
@@ -101,12 +119,13 @@ async function load(quiet) {
     S.tasks = d.tasks;
     S.events = sortEvents(d.events);
     if (S.day === today()) S.todayEvents = S.events;
+    if (!S.lists.some(l => l.id === S.list)) S.list = null;
     S.loaded = true;
     S.error = null;
     S.lastLoad = Date.now();
   } catch (e) {
     S.error = e.message;
-    if (S.loaded) toast('⚠️ ' + e.message);
+    if (S.loaded) toast('' + e.message);
   }
   render();
 }
@@ -116,16 +135,20 @@ const sortEvents = evs => evs.sort((a, b) => (b.all_day - a.all_day) || (new Dat
 const findTask = id => S.tasks.find(t => t.id === id);
 const listName = id => S.lists.find(l => l.id === id)?.title || '';
 const listColor = id => COLORS[Math.max(0, S.lists.findIndex(l => l.id === id)) % COLORS.length];
-const visible = t => !S.q || `${t.title} ${t.notes}`.toLowerCase().includes(S.q);
-const byDuePos = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.position.localeCompare(b.position);
-const defaultList = () => S.lists[0]?.id;
+const inList = t => !S.list || t.list_id === S.list;
+const visible = t => inList(t) && (!S.q || `${t.title} ${t.notes}`.toLowerCase().includes(S.q));
+const listIndex = id => S.lists.findIndex(l => l.id === id);
+const byDuePos = (a, b) => (a.due || '9999').localeCompare(b.due || '9999') || listIndex(a.list_id) - listIndex(b.list_id) || a.position.localeCompare(b.position);
+const defaultList = () => S.list || S.lists[0]?.id;
+const plural = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /* ========================================================== render */
 function render() {
   if (S.dragging) { S.renderPending = true; return; }
   const keep = captureInput();
   $$('.tab').forEach(b => b.classList.toggle('active', b.dataset.view === S.view));
-  $('#sub').textContent = new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+  renderHead();
+  renderRail();
   const v = $('#view');
   if (!S.loaded) v.innerHTML = S.error ? errorHtml(S.error) : loadingHtml();
   else v.innerHTML = S.view === 'today' ? todayHtml() : S.view === 'board' ? boardHtml() : listsHtml();
@@ -133,39 +156,65 @@ function render() {
   restoreInput(keep);
 }
 
-const loadingHtml = () => `
-  <div class="loading"><div class="spinner"></div>Connecting to Google… first time? Finish signing in in the browser window that opened.</div>
-  <div class="board">${[0, 1, 2].map(() => `<div class="column"><div class="stack">${'<div class="skeleton"></div>'.repeat(3)}</div></div>`).join('')}</div>`;
+function renderHead() {
+  const t = today(), open = S.tasks.filter(x => !x.done && visible(x));
+  const late = open.filter(x => x.due && x.due < t).length, due = open.filter(x => x.due === t).length;
+  $('#title').textContent = S.view === 'today' ? new Date().toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long' })
+    : S.view === 'board' ? 'Board' : 'Lists';
+  const bits = [];
+  if (S.loaded && S.view === 'today') {
+    if (late) bits.push(`<span class="late">${late} overdue</span>`);
+    bits.push(`${due || 'nothing'} due today`, S.todayEvents.length ? plural(S.todayEvents.length, 'event') : 'no events');
+    const done = S.tasks.filter(x => x.done && visible(x)).length;
+    if (done) bits.push(`${done} done`);
+  } else if (S.loaded) bits.push(plural(open.length, 'open task'));
+  if (S.list) bits.push(`only ${esc(listName(S.list))}`);
+  const text = bits.join(', ');
+  $('#sub').innerHTML = text.charAt(0).toUpperCase() + text.slice(1);
+  $('#n-today').textContent = S.tasks.filter(x => !x.done && x.due && x.due <= t).length || '';
+}
 
-const errorHtml = err => `<div class="loading">⚠️ ${esc(err)} <button class="btn" data-retry>Retry</button></div>`;
+function renderRail() {
+  const n = id => S.tasks.filter(t => !t.done && (!id || t.list_id === id)).length;
+  const row = (id, title, swatch) => `<button class="rail-list${S.list === id ? ' active' : ''}" data-filter="${esc(id || '')}" aria-pressed="${S.list === id}" title="${esc(title)}">
+    ${swatch}<span class="name">${esc(title)}</span><span class="count">${n(id)}</span></button>`;
+  $('#rail-lists').innerHTML = S.loaded
+    ? row(null, 'All lists', '<span class="swatch c-gray"></span>') + S.lists.map(l => row(l.id, l.title, `<span class="swatch c-${listColor(l.id)}"></span>`)).join('') : '';
+  $('#synced').textContent = S.lastLoad ? `Synced ${fmtTime(new Date(S.lastLoad))}` : 'Sync';
+}
 
-function cardHtml(t, { showList = true, child = false } = {}) {
+const loadingHtml = () => `<div class="notice"><h2><span class="spinner"></span>Connecting to Google</h2>
+  <p>If a Google sign-in page opened in your browser, finish signing in there and your tasks will appear here.</p></div>`;
+
+const errorHtml = err => `<div class="notice"><h2>Couldn't load your tasks</h2><p>${esc(err)}</p><button class="btn primary" data-retry>Try again</button></div>`;
+
+function cardHtml(t, { showList = true, showDue = true, child = false } = {}) {
   const t0 = today();
   const overdue = !t.done && t.due && t.due < t0;
   const meta = [];
-  if (t.due) meta.push(`<span class="pill ${overdue ? 'c-red' : t.due === t0 ? 'c-blue' : 'c-gray'}">📅 ${esc(dueLabel(t.due))}</span>`);
-  if (showList && S.lists.length > 1) meta.push(`<span class="pill c-${listColor(t.list_id)}">${esc(listName(t.list_id))}</span>`);
-  if (t.notes) meta.push(`<span class="notes-icon" title="${esc(t.notes)}">≡ notes</span>`);
+  if (t.due && showDue) meta.push(`<span class="${overdue ? 'late' : ''}">${esc(dueLabel(t.due))}</span>`);
+  if (showList && S.lists.length > 1) meta.push(`<span><i class="swatch c-${listColor(t.list_id)}"></i>${esc(listName(t.list_id))}</span>`);
+  if (t.notes) meta.push(`<span title="${esc(t.notes)}">${icon('note')}Notes</span>`);
   return `<div class="card${t.done ? ' done' : ''}${child ? ' child' : ''}" draggable="true" data-task="${esc(t.id)}">`
     + `<div class="card-row"><button class="check${t.done ? ' on' : ''}" data-check="${esc(t.id)}" aria-label="Mark done"></button>`
     + `<div class="title">${esc(t.title)}</div></div><div class="meta">${meta.join('')}</div></div>`;
 }
 
-function newRowHtml(key, label = 'New') {
+function newRowHtml(key, label = 'Add a task') {
   return S.adding === key
     ? `<input class="new-input" data-new="${esc(key)}" placeholder="Type a name, Enter to save" autocomplete="off">`
-    : `<button class="new-row" data-add="${esc(key)}">＋ ${label}</button>`;
+    : `<button class="new-row" data-add="${esc(key)}">${icon('plus')}${label}</button>`;
 }
 
 /* ---- board: columns by due date; dragging a card between columns changes its date */
 function boardColumns() {
   const t = today(), tm = addDays(t, 1);
   return [
+    { key: 'nodate', title: 'No date', color: 'gray', match: x => !x.done && !x.due, due: null },
     { key: 'overdue', title: 'Overdue', color: 'red', match: x => !x.done && x.due && x.due < t },
     { key: 'today', title: 'Today', color: 'blue', match: x => !x.done && x.due === t, due: t },
     { key: 'tomorrow', title: 'Tomorrow', color: 'purple', match: x => !x.done && x.due === tm, due: tm },
-    { key: 'upcoming', title: 'Upcoming', color: 'orange', match: x => !x.done && x.due > tm, due: addDays(t, 7), hint: 'drop = in 1 week' },
-    { key: 'nodate', title: 'No date', color: 'gray', match: x => !x.done && !x.due, due: null },
+    { key: 'upcoming', title: 'Upcoming', color: 'orange', match: x => !x.done && x.due > tm, due: addDays(t, 7), hint: 'Drop here to make it due in a week' },
     { key: 'done', title: 'Done today', color: 'green', match: x => x.done, done: true },
   ];
 }
@@ -177,8 +226,8 @@ function boardHtml() {
     const items = S.tasks.filter(x => c.match(x) && visible(x)).sort(byDuePos);
     if (!items.length && !droppable(c)) return '';  // e.g. no overdue tasks: hide the column
     return `<div class="column${items.length ? '' : ' empty'}" data-col="${c.key}">
-      <div class="col-head"><span class="pill c-${c.color}">${c.title}</span><span class="count">${items.length}</span>${c.hint ? `<span class="hint">${c.hint}</span>` : ''}</div>
-      <div class="col-cards">${items.map(x => cardHtml(x)).join('')}</div>
+      <div class="col-head c-${c.color}"><span class="name">${c.title}</span><span class="count">${items.length}</span></div>
+      ${items.length ? `<div class="col-cards">${items.map(x => cardHtml(x, { showDue: !['today', 'tomorrow'].includes(c.key) })).join('')}</div>` : c.hint ? `<div class="col-note">${c.hint}</div>` : ''}
       ${droppable(c) && !c.done ? newRowHtml('col:' + c.key) : ''}
     </div>`;
   }).join('')}</div>`;
@@ -186,7 +235,7 @@ function boardHtml() {
 
 /* ---- lists: one column per Google Tasks list; drag to reorder or move between lists */
 function listsHtml() {
-  const cols = S.lists.map(l => {
+  const cols = S.lists.filter(l => !S.list || l.id === S.list).map(l => {
     const mine = S.tasks.filter(t => t.list_id === l.id);
     const open = mine.filter(t => !t.done);
     const done = mine.filter(t => t.done && visible(t));
@@ -199,57 +248,52 @@ function listsHtml() {
     }).join('');
     const showDone = S.showDone[l.id];
     return `<div class="column" data-list="${esc(l.id)}">
-      <div class="col-head"><span class="pill c-${listColor(l.id)}">${esc(l.title)}</span><span class="count">${open.length}</span></div>
+      <div class="col-head c-${listColor(l.id)}"><span class="name" title="${esc(l.title)}">${esc(l.title)}</span><span class="count">${open.length}</span></div>
       <div class="col-cards" data-sortable>${blocks}</div>
       ${newRowHtml('list:' + l.id)}
-      ${done.length ? `<button class="completed-toggle" data-toggle-done="${esc(l.id)}">${showDone ? '▾' : '▸'} Completed today (${done.length})</button>
+      ${done.length ? `<button class="completed-toggle" data-toggle-done="${esc(l.id)}">${showDone ? 'Hide' : 'Show'} ${done.length} completed today</button>
         ${showDone ? `<div class="col-cards">${done.map(t => cardHtml(t, { showList: false })).join('')}</div>` : ''}` : ''}
     </div>`;
   }).join('');
   return `<div class="board">${cols}<div class="add-list">${newRowHtml('newlist', 'Add a list')}</div></div>`;
 }
 
-/* ---- today: the morning briefing */
+/* ---- today: what's due, plus the next undated step from each list */
 function todayHtml() {
   const t = today();
   const open = S.tasks.filter(x => !x.done && visible(x));
   const overdue = open.filter(x => x.due && x.due < t).sort(byDuePos);
   const dueToday = open.filter(x => x.due === t).sort(byDuePos);
   const soon = open.filter(x => x.due > t && x.due <= addDays(t, 3)).sort(byDuePos);
-  const undated = open.filter(x => !x.due).sort(byDuePos);
-  const doneToday = S.tasks.filter(x => x.done).length;
-  const evs = S.todayEvents;
-  const h = new Date().getHours();
-  const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
   const now = new Date();
-  const s = n => (n === 1 ? '' : 's');
 
-  const agenda = evs.length ? evs.map((e, i) => {
-    const time = e.all_day ? 'All day' : `${fmtTime(new Date(e.start))} – ${fmtTime(new Date(e.end))}`;
+  const tasks = (title, items, col, cls = '') => `<section class="tasks"><h2 class="${cls}">${title}<span class="count">${items.length || ''}</span></h2>
+    <div class="stack zone"${col ? ` data-col="${col}"` : ''}>${items.map(x => cardHtml(x, { showDue: col !== 'today' })).join('')
+      || '<div class="empty">Nothing due today. Pick a next step, or add a task below.</div>'}
+    ${col ? newRowHtml('col:' + col, 'Add a task for today') : ''}</div></section>`;
+
+  const steps = S.lists.map(l => {
+    const undated = open.filter(x => x.list_id === l.id && !x.due && !x.parent).sort(byDuePos);
+    const x = undated[0];
+    return x ? `<div class="card step" draggable="true" data-task="${esc(x.id)}">
+      <div class="step-list"><i class="swatch c-${listColor(l.id)}"></i>${esc(l.title)}<span class="count">${undated.length} left</span></div>
+      <div class="card-row"><button class="check" data-check="${esc(x.id)}" aria-label="Mark done"></button><div class="title">${esc(x.title)}</div></div>
+      <div class="foot"><button class="btn" data-do-today="${esc(x.id)}">Do today</button></div></div>` : '';
+  }).join('');
+
+  const agenda = S.todayEvents.map((e, i) => {
+    const time = e.all_day ? 'All day' : `${fmtTime(new Date(e.start))}–${fmtTime(new Date(e.end))}`;
     const past = !e.all_day && new Date(e.end) < now;
-    return `<div class="agenda-item${past ? ' past' : ''}" data-tev="${i}" role="button">
-      <span class="t">${time}</span><span class="dot" style="background:${esc(e.color)}"></span>
-      <span><b>${esc(e.title)}</b> <span style="color:var(--muted)">${esc([e.location, e.calendar].filter(Boolean).join(' · '))}</span></span></div>`;
-  }).join('') : '<div class="empty">Nothing on your calendar today.</div>';
-
-  const section = (title, items, color, col, emptyMsg) => (items.length || col) ? `
-    <div class="section-title"><span class="pill c-${color}">${title}</span><span class="count">${items.length}</span></div>
-    <div class="stack zone"${col ? ` data-col="${col}"` : ''}>${items.map(x => cardHtml(x)).join('') || `<div class="empty">${emptyMsg}</div>`}
-    ${col ? newRowHtml('col:' + col, col === 'today' ? 'Add a task for today' : 'New') : ''}</div>` : '';
+    return `<button class="agenda-item${past ? ' past' : ''}" data-tev="${i}"><span class="t">${time}</span>
+      <span>${esc(e.title)}<small>${esc([e.location, e.calendar].filter(Boolean).join(', '))}</small></span></button>`;
+  }).join('') || '<div class="empty">Nothing on your calendar today.</div>';
+  // The open sidebar already shows today's events; don't list them twice.
+  const showAgenda = !calOpen() || S.day !== t;
 
   return `<div class="today">
-    <div class="hero"><h2>${greet} 👋</h2>
-      <div class="chips">
-        <span class="pill c-blue">📅 ${evs.length} event${s(evs.length)}</span>
-        <span class="pill c-purple">✅ ${dueToday.length} due today</span>
-        ${overdue.length ? `<span class="pill c-red">⏰ ${overdue.length} overdue</span>` : ''}
-        ${doneToday ? `<span class="pill c-green">🎉 ${doneToday} done today</span>` : ''}
-      </div></div>
-    <div class="section-title">Agenda</div><div class="stack">${agenda}</div>
-    ${section('Overdue', overdue, 'red')}
-    ${section('Due today', dueToday, 'blue', 'today', 'No tasks due today 🎉')}
-    ${section('Next 3 days', soon, 'orange')}
-    ${section('No date', undated.slice(0, 8), 'gray', 'nodate', 'Nothing here')}
+    <div>${overdue.length ? tasks('Overdue', overdue, '', 'late') : ''}${tasks('Due today', dueToday, 'today')}${soon.length ? tasks('Next 3 days', soon) : ''}</div>
+    <div>${showAgenda ? `<section><h2>Schedule</h2>${agenda}</section>` : ''}
+      <section><h2>Next steps</h2><div class="stack zone" data-col="nodate">${steps || '<div class="empty">No undated tasks waiting.</div>'}</div></section></div>
   </div>`;
 }
 
@@ -300,7 +344,7 @@ function renderCal() {
 
   const indexed = S.events.map((e, i) => ({ e, i }));
   $('#all-day').innerHTML = indexed.filter(x => x.e.all_day)
-    .map(({ e, i }) => `<div class="ev-chip" style="background:${esc(e.color)}" data-ev="${i}">${esc(e.title)}</div>`).join('');
+    .map(({ e, i }) => `<button class="ev-chip" style="--ev:${esc(e.color)}" data-ev="${i}">${esc(e.title)}</button>`).join('');
 
   let html = '';
   for (let h = 0; h < 24; h++) {
@@ -339,16 +383,16 @@ async function setDay(d) {
     if (d === today()) S.todayEvents = S.events;
     renderCal();
   } catch (e) {
-    toast('⚠️ ' + e.message);
+    toast('' + e.message);
   }
 }
 
 function createEvent(title, start, end, description = '') {
-  const ev = { id: 'tmp-' + Date.now(), calendar_id: 'primary', calendar: '', color: '#2383e2', title, all_day: false,
+  const ev = { id: 'tmp-' + Date.now(), calendar_id: 'primary', calendar: '', color: '#edb44f', title, all_day: false,
                start: isoLocal(start), end: isoLocal(end), location: '', link: '', editable: false };
   if (ymd(start) === S.day) { S.events.push(ev); renderCal(); }
   act(api('event/create', { title, start: ev.start, end: ev.end, description }),
-      `📅 Scheduled “${title}” ${ymd(start) === today() ? 'today' : dueLabel(ymd(start)).toLowerCase()} at ${fmtTime(start)}`);
+      `Scheduled “${title}” ${ymd(start) === today() ? 'today' : dueLabel(ymd(start)).toLowerCase()} at ${fmtTime(start)}`);
 }
 
 /* drag events on the timeline to move them, drag their bottom edge to resize */
@@ -422,7 +466,7 @@ function deleteTask(task) {
   S.tasks = S.tasks.filter(t => t !== task && t.parent !== task.id);
   if (S.peek?.id === task.id) closePeek();
   render();
-  act(api('task/delete', { list_id: task.list_id, id: task.id }), '🗑 Deleted');
+  act(api('task/delete', { list_id: task.list_id, id: task.id }), 'Deleted');
 }
 
 async function createFromInput(key, title) {
@@ -468,19 +512,19 @@ function renderPeek() {
     const t = findTask(S.peek.id);
     if (!t) return closePeek();
     p.innerHTML = `
-      <div class="peek-bar"><button class="icon-btn" data-peek-close title="Close (Esc)">⇥</button><div class="spacer"></div>
-        <button class="icon-btn" id="pk-delete">🗑 Delete</button></div>
+      <div class="peek-bar"><button class="icon-btn" data-peek-close title="Close (Esc)" aria-label="Close">${icon('x')}</button>
+        <button class="icon-btn" id="pk-delete">${icon('trash')}Delete</button></div>
       <div class="peek-body">
         <div class="peek-title" id="pk-title" contenteditable="plaintext-only" spellcheck="false">${esc(t.title)}</div>
         <div class="props">
-          <div class="prop-name">☑️ Status</div>
-          <div class="prop-val inline"><button class="check${t.done ? ' on' : ''}" id="pk-done"></button>&nbsp;${t.done ? 'Done' : 'To do'}</div>
-          <div class="prop-name">📅 Due date</div>
-          <div class="prop-val inline"><input type="date" id="pk-due" value="${t.due || ''}">${t.due ? '<button class="icon-btn" id="pk-clear-due" title="Clear date">✕</button>' : ''}</div>
-          <div class="prop-name">🗂️ List</div>
+          <div class="prop-name">Status</div>
+          <div class="prop-val"><button class="check${t.done ? ' on' : ''}" id="pk-done"></button>${t.done ? 'Done' : 'To do'}</div>
+          <div class="prop-name">Due</div>
+          <div class="prop-val"><input type="date" id="pk-due" value="${t.due || ''}">${t.due ? '<button class="icon-btn" id="pk-clear-due" title="Clear date">Clear</button>' : ''}</div>
+          <div class="prop-name">List</div>
           <div class="prop-val"><select id="pk-list">${S.lists.map(l => `<option value="${esc(l.id)}"${l.id === t.list_id ? ' selected' : ''}>${esc(l.title)}</option>`).join('')}</select></div>
-          <div class="prop-name">⏰ Schedule</div>
-          <div class="prop-val inline">
+          <div class="prop-name top">Schedule</div>
+          <div class="prop-val">
             <input type="date" id="pk-sdate" value="${t.due && t.due >= today() ? t.due : today()}">
             <input type="time" id="pk-stime" value="${nextSlot()}" step="900">
             <select id="pk-sdur"><option value="15">15 min</option><option value="30" selected>30 min</option><option value="60">1 hour</option><option value="90">1.5 hours</option><option value="120">2 hours</option></select>
@@ -493,16 +537,16 @@ function renderPeek() {
     const e = S.peek.ev;
     const when = e.all_day ? 'All day' : `${fmtTime(new Date(e.start))} – ${fmtTime(new Date(e.end))}`;
     p.innerHTML = `
-      <div class="peek-bar"><button class="icon-btn" data-peek-close title="Close (Esc)">⇥</button><div class="spacer"></div>
-        ${e.editable ? '<button class="icon-btn" id="ev-delete">🗑 Delete</button>' : ''}</div>
+      <div class="peek-bar"><button class="icon-btn" data-peek-close title="Close (Esc)" aria-label="Close">${icon('x')}</button>
+        ${e.editable ? `<button class="icon-btn" id="ev-delete">${icon('trash')}Delete</button>` : ''}</div>
       <div class="peek-body">
         <div class="peek-title">${esc(e.title)}</div>
         <div class="props">
-          <div class="prop-name">🕒 When</div><div class="prop-val">${esc(when)}</div>
-          <div class="prop-name">📆 Calendar</div><div class="prop-val"><span class="pill" style="background:${esc(e.color)};color:#fff">${esc(e.calendar || 'Primary')}</span></div>
-          ${e.location ? `<div class="prop-name">📍 Where</div><div class="prop-val">${esc(e.location)}</div>` : ''}
+          <div class="prop-name">When</div><div class="prop-val">${esc(when)}</div>
+          <div class="prop-name">Calendar</div><div class="prop-val"><i class="swatch" style="--c:${esc(e.color)}"></i>${esc(e.calendar || 'Primary')}</div>
+          ${e.location ? `<div class="prop-name">Where</div><div class="prop-val">${esc(e.location)}</div>` : ''}
         </div>
-        ${e.link ? `<a class="btn" href="${esc(e.link)}" target="_blank" rel="noopener">Open in Google Calendar ↗</a>` : ''}
+        ${e.link ? `<a class="btn" style="align-self:flex-start" href="${esc(e.link)}" target="_blank" rel="noopener">Open in Google Calendar</a>` : ''}
       </div>`;
   }
   p.classList.add('open');
@@ -529,7 +573,7 @@ peek.addEventListener('click', e => {
     S.todayEvents = S.todayEvents.filter(x => x.id !== ev.id);
     closePeek();
     render();
-    return act(api('event/delete', { calendar_id: ev.calendar_id, id: ev.id }), '🗑 Event deleted');
+    return act(api('event/delete', { calendar_id: ev.calendar_id, id: ev.id }), 'Event deleted');
   }
   if (!t) return;
   if (e.target.id === 'pk-done') toggleDone(t);
@@ -680,6 +724,10 @@ document.addEventListener('click', e => {
   const t = e.target;
   const check = t.closest('[data-check]');
   if (check) { const task = findTask(check.dataset.check); if (task) toggleDone(task); return; }
+  const doToday = t.closest('[data-do-today]');
+  if (doToday) { const task = findTask(doToday.dataset.doToday); if (task) updateTask(task, { due: today() }); return; }
+  const filter = t.closest('[data-filter]');
+  if (filter) { const id = filter.dataset.filter || null; S.list = S.list === id ? null : id; return render(); }
   const card = t.closest('.card');
   if (card) return openPeek(card.dataset.task);
   const add = t.closest('[data-add]');
@@ -687,7 +735,7 @@ document.addEventListener('click', e => {
   const tog = t.closest('[data-toggle-done]');
   if (tog) { S.showDone[tog.dataset.toggleDone] = !S.showDone[tog.dataset.toggleDone]; return render(); }
   const tab = t.closest('.tab');
-  if (tab) return setView(tab.dataset.view);
+  if (tab?.dataset.view) return setView(tab.dataset.view);
   const chip = t.closest('.ev-chip');
   if (chip) return openEventPeek(S.events[+chip.dataset.ev]);
   const ag = t.closest('[data-tev]');
@@ -717,7 +765,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'c') setCalOpen(!calOpen());
   else if (e.key === 'n') {
     e.preventDefault();
-    S.adding = S.view === 'lists' && S.lists[0] ? 'list:' + S.lists[0].id : 'col:today';
+    S.adding = S.view === 'lists' && defaultList() ? 'list:' + defaultList() : 'col:today';
     render();
     $('.new-input')?.focus();
   }
@@ -745,8 +793,9 @@ function setCalOpen(open) {
   $('#cal').classList.toggle('collapsed', !open);
   const btn = $('#toggle-cal');
   btn.classList.toggle('on', open);
-  btn.title = open ? 'Hide calendar (C)' : 'Show calendar (C)';
+  btn.title = 'Show calendar (C)';
   try { localStorage.setItem('calCollapsed', open ? '' : '1'); } catch { /* storage unavailable */ }
+  if (S.loaded) render();
   if (open) { S.scrolledDay = null; renderCal(); }  // re-scroll to "now" after reopening
 }
 const calOpen = () => !$('#cal').classList.contains('collapsed');

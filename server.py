@@ -18,6 +18,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+from google.auth.exceptions import RefreshError
 from googleapiclient.errors import HttpError
 
 from google_client import GoogleClient, wait_for_internet
@@ -47,6 +48,9 @@ class App:
             wait_for_internet()
             self._client = GoogleClient()
         return self._client
+
+    def reset_client(self) -> None:
+        self._client = None
 
     # ------------------------------------------------------- API actions
     def state(self, day: dt.date) -> dict:
@@ -146,7 +150,11 @@ def make_handler(app: App, port: int):
                 return self._json(HTTPStatus.OK, {})
             try:
                 with app.api_lock:
-                    result = app.handle(path, query, body)
+                    try:
+                        result = app.handle(path, query, body)
+                    except RefreshError:  # sign-in expired while running: sign in again, then retry
+                        app.reset_client()
+                        result = app.handle(path, query, body)
                 self._json(HTTPStatus.OK, result if result is not None else {})
             except HttpError as e:
                 self._json(e.status_code or 502, {"error": e.reason or str(e)})

@@ -10,13 +10,17 @@ chromeless Edge/Chrome app window. The server exits by itself once all windows a
 from __future__ import annotations
 
 import argparse
+import ctypes
 import json
 import os
 import secrets
 import shutil
 import subprocess
+import threading
+import time
 import urllib.request
 import webbrowser
+from ctypes import wintypes
 from pathlib import Path
 
 from google_client import DATA_DIR
@@ -43,11 +47,46 @@ def running_instance() -> dict | None:
         return None
 
 
+WINDOW_TITLE = "Daily Tasks"  # <title> in web/index.html
+
+
+def app_windows() -> set[int]:
+    """Handles of the visible Daily Tasks browser windows."""
+    user32, found = ctypes.windll.user32, set()
+
+    @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+    def visit(hwnd, _):
+        title, cls = ctypes.create_unicode_buffer(128), ctypes.create_unicode_buffer(64)
+        user32.GetWindowTextW(wintypes.HWND(hwnd), title, 128)
+        user32.GetClassNameW(wintypes.HWND(hwnd), cls, 64)
+        if title.value == WINDOW_TITLE and cls.value.startswith("Chrome_WidgetWin") and user32.IsWindowVisible(wintypes.HWND(hwnd)):
+            found.add(hwnd)
+        return True
+
+    user32.EnumWindows(visit, 0)
+    return found
+
+
+def maximize_new_window(before: set[int], timeout: float = 20) -> None:
+    """Fill the screen. Edge ignores --start-maximized when it is already running, so do it here too."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        new = app_windows() - before
+        if new:
+            for hwnd in new:
+                ctypes.windll.user32.ShowWindow(wintypes.HWND(hwnd), 3)  # SW_MAXIMIZE
+                ctypes.windll.user32.SetForegroundWindow(wintypes.HWND(hwnd))
+            return
+        time.sleep(0.1)
+
+
 def open_window(info: dict, view: str) -> None:
     url = f"http://127.0.0.1:{info['port']}/?t={info['token']}#{view}"
     for exe in [*BROWSERS, shutil.which("msedge"), shutil.which("chrome")]:
         if exe and Path(exe).exists():
-            subprocess.Popen([str(exe), f"--app={url}", "--window-size=1360,880"])
+            before = app_windows()
+            subprocess.Popen([str(exe), f"--app={url}", "--start-maximized"])
+            threading.Thread(target=maximize_new_window, args=(before,)).start()
             return
     webbrowser.open(url)
 

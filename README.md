@@ -1,6 +1,6 @@
 # Daily Tasks
 
-A Notion-style to-do app for Windows, backed by **Google Tasks** and **Google Calendar**.
+A drag-and-drop to-do app for Windows, backed by **Google Tasks** and **Google Calendar**.
 Everything syncs with Google, so changes also show up on your phone, in Gmail and in Google Calendar.
 
 > **🛠️ Vibecoded personal tool.** I vibecoded this project with an AI coding assistant (Claude Code) as a
@@ -9,15 +9,18 @@ Everything syncs with Google, so changes also show up on your phone, in Gmail an
 
 ## Views
 
-- **☀️ Today** – your morning briefing: today's agenda, overdue tasks, what's due today and in the next 3 days. This is the page that pops up when you log in.
-- **📋 Board** – Kanban columns by date: *Overdue · Today · Tomorrow · Upcoming · No date · Done today*.
+- **Today**: what's overdue, due today and due in the next 3 days, plus the **next step** from each list with a
+  *Do today* button. This is the page that pops up, filling the screen, when you log in.
+- **Board**: Kanban columns by date: *No date · Overdue · Today · Tomorrow · Upcoming · Done today*.
   **Drag a card to another column to change its due date** (dropping on *Upcoming* sets it to one week out; *Done today* completes it).
-- **🗂️ Lists** – one column per Google Tasks list. **Drag to reorder** or **drag to another list to move it**. Subtasks are shown under their parent.
-- **📅 Calendar** (right side) – a day timeline of all your checked calendars.
+- **Lists**: one column per Google Tasks list. **Drag to reorder** or **drag to another list to move it**. Subtasks are shown under their parent.
+- **Calendar** (right side): a day timeline of all your checked calendars.
   - **Drag a task onto the timeline** to schedule it as a 30-minute event at that time.
   - **Drag an event** to move it, drag its **bottom edge** to change its length.
-  - ‹ › to change day; the red line is now.
-  - Close it with **✕** (or press `C`) for more room; bring it back with the **📅** button. It remembers your choice.
+  - ‹ › to change day; the amber line is now.
+  - Close it with **✕** (or press `C`) for more room; bring it back with the **Calendar** button. It remembers your choice.
+
+Click a list under **Show only** in the left sidebar to see just that list. The colors follow Windows' light/dark setting.
 
 Click any card to open its side panel: rename it, set the due date, move it to another list, write notes,
 or schedule it on the calendar for a specific time and duration. Changes save automatically.
