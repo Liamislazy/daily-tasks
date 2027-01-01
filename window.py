@@ -45,7 +45,7 @@ for _f in (user32.IsZoomed, user32.IsIconic, user32.SetForegroundWindow, user32.
 
 
 def find_window() -> int | None:
-    """Handle of an open Daily Tasks window, from this or another process."""
+    """Handle of an open Daily Tasks window that belongs to another copy of the app."""
     found = []
 
     @ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
@@ -53,7 +53,7 @@ def find_window() -> int | None:
         title, cls = ctypes.create_unicode_buffer(64), ctypes.create_unicode_buffer(64)
         user32.GetWindowTextW(wintypes.HWND(hwnd), title, 64)
         user32.GetClassNameW(wintypes.HWND(hwnd), cls, 64)
-        if title.value == TITLE and cls.value.startswith("WindowsForms"):
+        if title.value == TITLE and cls.value.startswith("WindowsForms") and user32.IsWindowVisible(wintypes.HWND(hwnd)):
             found.append(hwnd)
         return True
 
@@ -165,8 +165,19 @@ def show(url: str) -> None:
     def setup():
         window.events.shown.wait()
         window.events.loaded.wait()
-        controls._hwnd = find_window()
-        keep.append(remove_title_bar(controls._hwnd))
+        from System import Action
+
+        form = window.native
+
+        def attach(*_):  # on the window's own thread, with its own handle
+            controls._hwnd = form.Handle.ToInt64()
+            keep.append(remove_title_bar(controls._hwnd))
+
+        def install():
+            attach()
+            form.HandleCreated += attach  # Windows Forms sometimes recreates a window
+
+        form.Invoke(Action(install))
         window.load_url(url)
         user32.ShowWindow(wintypes.HWND(controls._hwnd), 3)  # SW_MAXIMIZE
         bring_to_front(controls._hwnd)

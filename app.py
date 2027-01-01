@@ -83,6 +83,29 @@ def maximize_new_window(before: set[int], timeout: float = 20) -> None:
         time.sleep(0.1)
 
 
+def claim_single_instance(timeout: float = 40) -> bool:
+    """True: we are the only copy, go ahead. False: another copy is open and now in front.
+
+    Launching twice in a row is easy because the window takes a few seconds to appear, so wait for the
+    first copy's window, or for that copy to finish closing.
+    """
+    kernel32 = ctypes.WinDLL("kernel32")
+    kernel32.CreateMutexW.restype = wintypes.HANDLE
+    kernel32.WaitForSingleObject.argtypes = [wintypes.HANDLE, wintypes.DWORD]
+    mutex = kernel32.CreateMutexW(None, False, "DailyTasks-single-instance")  # released when we exit
+    deadline = time.monotonic() + timeout
+    while kernel32.WaitForSingleObject(mutex, 200) not in (0, 0x80):  # acquired / its owner exited
+        if focus_existing():
+            return False
+        info = running_instance()
+        if info and info.get("browser"):
+            open_window(info, "board")
+            return False
+        if time.monotonic() > deadline:
+            return False
+    return True
+
+
 def open_window(info: dict, view: str) -> None:
     url = f"http://127.0.0.1:{info['port']}/?t={info['token']}#{view}"
     for exe in [*BROWSERS, shutil.which("msedge"), shutil.which("chrome")]:
@@ -99,10 +122,7 @@ def main() -> None:
     parser.add_argument("--startup", action="store_true", help="open the Today page (login popup)")
     view = "today" if parser.parse_args().startup else "board"
 
-    info = running_instance()
-    if info:
-        if not focus_existing():
-            open_window(info, view)
+    if not claim_single_instance():
         return
 
     token = secrets.token_urlsafe(24)
@@ -118,6 +138,7 @@ def main() -> None:
             os._exit(0)  # skip the .NET runtime's slow shutdown
         except WebViewException:  # no WebView2 on this PC: use an Edge/Chrome window instead
             httpd.shutdown()
+            STATE_FILE.write_text(json.dumps({**info, "browser": True}))
         open_window(info, view)
         run_until_idle(httpd, app)
     finally:
